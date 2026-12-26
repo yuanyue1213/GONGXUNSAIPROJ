@@ -1,0 +1,8 @@
+id: abc
+name: '100'
+version: 0.0.1
+author: yyyyu
+icon: ''
+desc: '1'
+files:
+  - main.py

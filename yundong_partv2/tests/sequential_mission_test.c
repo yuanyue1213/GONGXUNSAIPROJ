@@ -109,7 +109,7 @@ bool CameraLink_Wait(TaskVisionKind kind,unsigned target,TaskVision *result)
 #endif
         snprintf(frame,sizeof(frame),"VISION,999,QR,156+123+516+231"); break;
     case TASK_NEAR:
-        assert(arm_r==110&&arm_z==0&&arm_base==180); /* 先等到位，再伸出下降。 */
+        assert(arm_r==110&&arm_z==0&&arm_base==1500); /* 先等到位，再伸出下降。 */
         ++raw_waits; snprintf(frame,sizeof(frame),"VISION,999,NEAR,%u,2",target); break;
     case TASK_PICK:
         ++pick_waits; assert(false); return false;
@@ -175,7 +175,7 @@ bool CameraLink_Observe(TaskVisionKind kind,unsigned target,TaskVision *result)
     if(misses) { --misses; *result=(TaskVision){.kind=TASK_NONE}; return true; }
     return CameraLink_Wait(kind,target,result);
 }
-bool ServoControl_SetAngle(char c,uint16_t a) { (void)c; (void)a; return true; }
+bool ServoControl_SetTarget(char c,uint16_t a) { (void)c; (void)a; return true; }
 void Motion_Wait(uint32_t ms) { (void)ms; }
 bool Motion_Reference(void) { ++references; return true; }
 float Motion_Yaw(void)
@@ -207,7 +207,7 @@ bool Motion_RestoreYaw(float yaw,uint16_t rpm)
     if(fail_restore) return false;
     current_yaw=yaw; needs_restore=false; return true;
 }
-bool ServoControl_GetAngle(char c,uint16_t *v) { assert(c=='B'); *v=248; return true; }
+bool ServoControl_GetTarget(char c,uint16_t *v) { assert(c=='B'); *v=1878; return true; }
 bool RoutePlan_Prepare(uint32_t id) { (void)id; return true; }
 bool RoutePlan_Run(unsigned leg)
 {
@@ -276,7 +276,7 @@ bool Motion_Turn(char d,float deg,uint16_t rpm)
 }
 bool Motion_MoveAll(int32_t r,int32_t z,uint16_t b,uint16_t rpm)
 {
-    assert(r>=0&&r<=1850&&z<=0&&b<=360&&rpm==(stowing?MOTION_STOW_RPM:MOTION_ARM_RPM));
+    assert(r>=0&&r<=1850&&z<=0&&b>=500&&b<=2500&&rpm==(stowing?MOTION_STOW_RPM:MOTION_ARM_RPM));
     if(cards-start_cards>=21U&&cards-start_cards<24U&&z<0&&r!=ARM_SLOT_R) {
         static const StationPose poses[]=ARM_STACK_POSES;
         /* 第二批顺序对应第一批同色工位，不再询问视觉。 */
@@ -286,7 +286,7 @@ bool Motion_MoveAll(int32_t r,int32_t z,uint16_t b,uint16_t rpm)
         static const unsigned positions[]={1,2,0};
 #endif
         const StationPose *p=&poses[positions[cards-start_cards-21U]];
-        assert(r==p->put_r&&z==p->z+ARM_STACK_HEIGHT&&b==p->base);
+        assert(r==p->put_r&&z==p->z+ARM_STACK_HEIGHT&&b==p->base_us);
         ++stack_puts;
     }
     arm_r=r; arm_z=z; arm_base=b;
@@ -296,7 +296,7 @@ bool Motion_Move(char d,float mm,uint16_t rpm)
 { (void)d; (void)mm; (void)rpm; assert(false); return false; }
 bool Motion_Servo(char c,uint16_t a,uint16_t dps)
 {
-    if(c=='B'&&aligning&&align_samples==0) assert(a==180);
+    if(c=='B'&&aligning&&align_samples==0) assert(a==1500);
     if(c=='T') {
         assert(a==0||a==120||a==240);
         if(stowing) { assert(a==0); stowing=false; }

@@ -67,15 +67,21 @@ bool ServoControl_Init(TIM_HandleTypeDef *tim1,TIM_HandleTypeDef *tim3)
     return s_scheduler_ready;
 }
 
-/* G/T 使用 0~270°，B 使用 0~360°；先校验再线性换算 PWM 脉宽。
- * 每个通道首次收到角度才启动 PWM，避免上电初始化就改变舵机姿态。 */
-static bool servo_write(char channel, uint16_t angle,bool allow_start)
+/* B直接使用500..2500us；G/T仍使用角度。校验通过后才允许启动PWM。 */
+static bool valid_target(char channel,uint16_t value)
+{
+    if(channel=='B') return value>=SERVO_BASE_MIN_US&&value<=SERVO_BASE_MAX_US;
+    if(channel=='G') return value<=SERVO_GRIPPER_MAX_ANGLE;
+    return channel=='T'&&value<=SERVO_TURNTABLE_MAX_ANGLE;
+}
+static bool servo_write(char channel, uint16_t value,bool allow_start)
 {
     TIM_HandleTypeDef *timer;
     uint32_t tim_channel;
-    uint16_t max_angle;
+    uint16_t max_angle=0;
     bool *started;
     uint32_t pulse;
+    if(!valid_target(channel,value)) return false;
 
     switch (channel)
     {
@@ -96,18 +102,16 @@ static bool servo_write(char channel, uint16_t angle,bool allow_start)
     case 'B':
         timer = s_tim3;
         tim_channel = TIM_CHANNEL_1;
-        max_angle = SERVO_BASE_MAX_ANGLE;
         started = &s_base_started;
         if (!s_tim3_ready) return false;
         break;
     default:
         return false;
     }
-    if (angle > max_angle) return false;
     if(!*started&&!allow_start) return false;
 
-    /* pulse = 500 + round(angle / max_angle × 2000)，单位 us。 */
-    pulse = SERVO_MIN_US + ((uint32_t)angle *
+    /* B的目标值直接写CCR，不再经过角度换算；1MHz计数器的一拍即1us。 */
+    pulse = channel=='B'?value:SERVO_MIN_US + ((uint32_t)value *
             (SERVO_MAX_US - SERVO_MIN_US) + max_angle / 2U) / max_angle;
     __HAL_TIM_SET_COMPARE(timer, tim_channel, pulse);
     if (!*started)
@@ -121,42 +125,42 @@ static bool servo_write(char channel, uint16_t angle,bool allow_start)
     return true;
 }
 
-bool ServoControl_SetAngle(char channel,uint16_t angle)
+bool ServoControl_SetTarget(char channel,uint16_t value)
 {
     int i=servo_index(channel); if(i<0) return false;
     uint32_t irq=__get_PRIMASK(); __disable_irq();
-    bool ok=servo_write(channel,angle,true);
-    if(ok) ServoTrajectory_Set(&s_jobs[i],angle);
+    bool ok=servo_write(channel,value,true);
+    if(ok) ServoTrajectory_Set(&s_jobs[i],value);
     __set_PRIMASK(irq); return ok;
 }
-/* 只登记轨迹，不等待舵机运动；必须先有已知输出角，才能从当前角平滑插值。 */
+/* 只登记轨迹；从当前输出值平滑插值。B插值单位为us，G/T为度。 */
 bool ServoControl_MoveTo(char channel,uint16_t target,uint32_t duration_ms)
 {
     int i=servo_index(channel);
-    if(i<0||target>(channel=='B'?SERVO_BASE_MAX_ANGLE:channel=='T'?SERVO_TURNTABLE_MAX_ANGLE:SERVO_GRIPPER_MAX_ANGLE)||!s_scheduler_ready) return false;
+    if(i<0||!valid_target(channel,target)||!s_scheduler_ready) return false;
     uint32_t irq=__get_PRIMASK(); __disable_irq();
     bool ok=s_jobs[i].known;
     if(ok) {
         ServoTrajectory_Start(&s_jobs[i],target,duration_ms,HAL_GetTick());
-        ok=servo_write(channel,s_jobs[i].angle,false);
+        ok=servo_write(channel,s_jobs[i].value,false);
         if(!ok) s_jobs[i].active=false;
     }
     __set_PRIMASK(irq); return ok;
 }
-/* 返回最近计算的 PWM 指令角度，不是读取舵机的机械位置。 */
-bool ServoControl_GetAngle(char channel,uint16_t *angle)
+/* 返回最近输出值：B为us，G/T为度，不是机械位置反馈。 */
+bool ServoControl_GetTarget(char channel,uint16_t *value)
 {
-    int i=servo_index(channel); if(i<0||!angle) return false;
+    int i=servo_index(channel); if(i<0||!value) return false;
     uint32_t irq=__get_PRIMASK(); __disable_irq();
     bool known=s_jobs[i].known;
-    if(known) *angle=s_jobs[i].angle;
+    if(known) *value=s_jobs[i].value;
     __set_PRIMASK(irq); return known;
 }
 void ServoControl_Cancel(char channel)
 {
     int i=servo_index(channel); if(i<0) return;
     uint32_t irq=__get_PRIMASK(); __disable_irq();
-    /* Hold the most recently output angle; cancellation does not jump to target. */
+    /* Hold the latest output value; cancellation does not jump to target. */
     s_jobs[i].active=false;
     __set_PRIMASK(irq);
 }

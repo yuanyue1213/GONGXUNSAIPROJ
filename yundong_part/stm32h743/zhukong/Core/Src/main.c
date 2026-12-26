@@ -22,13 +22,13 @@
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
 #include "zdt_motor.h"
-#include "robot_control.h"
+#include "start_link.h"
 #include "lift_motor.h"
 #include "servo_control.h"
 #include "camera_link.h"
 #include "imu_link.h"
-#include "gyro_turn.h"
-
+#include "motion_control.h"
+#include "robot_config.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -89,8 +89,7 @@ int main(void)
 {
 
   /* USER CODE BEGIN 1 */
-  bool lift_uart_ready = false;
-  bool wheel_uart_ready = false;
+
 
   /* USER CODE END 1 */
 
@@ -123,21 +122,15 @@ int main(void)
   MX_UART4_Init();
   MX_UART5_Init();
   /* USER CODE BEGIN 2 */
-  /* 五路串口：USART1 底盘，USART2 机械臂，UART5 接收 ESP32 命令，USART3 接 JY901S，
-   * UART4 PA1 接收摄像头坐标。MX 初始化失败会进入 Error_Handler。 */
-  wheel_uart_ready = true;
-  lift_uart_ready = true;
-  ZDT_Motor_Init(wheel_uart_ready ? &huart1 : NULL, true, 20U);
-  LiftMotor_Init(lift_uart_ready ? &huart2 : NULL);
-  ServoControl_Init();
-  RobotControl_Init(&huart5, wheel_uart_ready);
-  CameraLink_Init(&huart4);
+  ZDT_Motor_Init(&huart1);
+  LiftMotor_Init(&huart2);
+  if(!ServoControl_Init(&htim1,&htim3)) Error_Handler();
+  StartLink_Init(&huart5);
+  CameraLink_Init(&huart4,StartLink_Service);
   ImuLink_Init(&huart3);
-  GyroTurn_SafeBoot();
   ImuLink_StartConfiguration();
-
-
-
+  Motion_Init(StartLink_Service);
+  /* 上电不输出舵机角度、不发运动指令；App手动确认R/Z零点。 */
   /* USER CODE END 2 */
 
   /* Infinite loop */
@@ -147,10 +140,8 @@ int main(void)
     /* USER CODE END WHILE */
 
     /* USER CODE BEGIN 3 */
-    /* 裸机轮询：先解析中断缓存的命令，再处理到位查询、超时和停车重试。
-     * 电机应答等待期间 UART5 中断仍能接收，具体命令在主循环继续执行。 */
-    RobotControl_Process();
-    RobotControl_Tick();
+    StartLink_Service();
+    StartLink_Tick();
   }
   /* USER CODE END 3 */
 }
@@ -233,9 +224,9 @@ static void MX_TIM1_Init(void)
 
   /* USER CODE END TIM1_Init 1 */
   htim1.Instance = TIM1;
-  htim1.Init.Prescaler = 0;
+  htim1.Init.Prescaler = 239;
   htim1.Init.CounterMode = TIM_COUNTERMODE_UP;
-  htim1.Init.Period = 65535;
+  htim1.Init.Period = 19999;
   htim1.Init.ClockDivision = TIM_CLOCKDIVISION_DIV1;
   htim1.Init.RepetitionCounter = 0;
   htim1.Init.AutoReloadPreload = TIM_AUTORELOAD_PRELOAD_DISABLE;
@@ -302,9 +293,9 @@ static void MX_TIM3_Init(void)
 
   /* USER CODE END TIM3_Init 1 */
   htim3.Instance = TIM3;
-  htim3.Init.Prescaler = 0;
+  htim3.Init.Prescaler = 239;
   htim3.Init.CounterMode = TIM_COUNTERMODE_UP;
-  htim3.Init.Period = 65535;
+  htim3.Init.Period = 19999;
   htim3.Init.ClockDivision = TIM_CLOCKDIVISION_DIV1;
   htim3.Init.AutoReloadPreload = TIM_AUTORELOAD_PRELOAD_DISABLE;
   if (HAL_TIM_PWM_Init(&htim3) != HAL_OK)
@@ -355,7 +346,7 @@ HAL_StatusTypeDef ImuLink_SetBaud(UART_HandleTypeDef *uart,uint32_t baud)
 static void MX_UART5_Init(void)
 {
   huart5.Instance = UART5;
-  huart5.Init.BaudRate = 115200;
+  huart5.Init.BaudRate = START_UART_BAUD;
   huart5.Init.WordLength = UART_WORDLENGTH_8B;
   huart5.Init.StopBits = UART_STOPBITS_1;
   huart5.Init.Parity = UART_PARITY_NONE;
@@ -379,7 +370,7 @@ static void MX_UART4_Init(void)
 
   /* USER CODE END UART4_Init 1 */
   huart4.Instance = UART4;
-  huart4.Init.BaudRate = 115200;
+  huart4.Init.BaudRate = CAMERA_UART_BAUD;
   huart4.Init.WordLength = UART_WORDLENGTH_8B;
   huart4.Init.StopBits = UART_STOPBITS_1;
   huart4.Init.Parity = UART_PARITY_NONE;
@@ -427,7 +418,7 @@ static void MX_USART1_UART_Init(void)
 
   /* USER CODE END USART1_Init 1 */
   huart1.Instance = USART1;
-  huart1.Init.BaudRate = 115200;
+  huart1.Init.BaudRate = MOTOR_UART_BAUD;
   huart1.Init.WordLength = UART_WORDLENGTH_8B;
   huart1.Init.StopBits = UART_STOPBITS_1;
   huart1.Init.Parity = UART_PARITY_NONE;
@@ -475,7 +466,7 @@ static void MX_USART2_UART_Init(void)
 
   /* USER CODE END USART2_Init 1 */
   huart2.Instance = USART2;
-  huart2.Init.BaudRate = 115200;
+  huart2.Init.BaudRate = MOTOR_UART_BAUD;
   huart2.Init.WordLength = UART_WORDLENGTH_8B;
   huart2.Init.StopBits = UART_STOPBITS_1;
   huart2.Init.Parity = UART_PARITY_NONE;

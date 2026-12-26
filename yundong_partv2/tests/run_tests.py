@@ -21,6 +21,7 @@ cases = {
     'camera_link_test': ['camera_link.c'],
     'flow_check_test': ['flow_check.c'],
     'servo_trajectory_test': ['servo_trajectory.c'],
+    'servo_control_test': ['servo_control.c', 'servo_trajectory.c'],
     'arm_angle_driver_test': ['lift_motor.c'],
     'wheel_driver_test': ['zdt_motor.c', 'zdt_motor_uart.c'],
     'wheel_driver_forward_test': ['zdt_motor.c', 'zdt_motor_uart.c'],

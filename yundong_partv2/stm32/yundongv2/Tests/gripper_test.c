@@ -6,7 +6,7 @@
 
 _Noreturn void GripperTest_Run(TIM_HandleTypeDef *tim1,TIM_HandleTypeDef *tim3)
 {
-    if(!ServoControl_Init(tim1,tim3)||!ServoControl_SetAngle('G',15U))
+    if(!ServoControl_Init(tim1,tim3)||!ServoControl_SetTarget('G',15U))
         Error_Handler();
     /* PWM由定时器持续输出，底座和转盘通道不启动。 */
     for(;;) HAL_Delay(1000U);

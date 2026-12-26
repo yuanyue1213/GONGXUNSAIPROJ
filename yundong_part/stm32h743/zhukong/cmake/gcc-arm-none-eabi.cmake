@@ -1,47 +1,30 @@
-set(CMAKE_SYSTEM_NAME               Generic)
-set(CMAKE_SYSTEM_PROCESSOR          arm)
-
-set(CMAKE_C_COMPILER_ID GNU)
-set(CMAKE_CXX_COMPILER_ID GNU)
-
-# Some default GCC settings
-# arm-none-eabi- must be part of path environment
-set(TOOLCHAIN_PREFIX                arm-none-eabi-)
-
-set(CMAKE_C_COMPILER                ${TOOLCHAIN_PREFIX}gcc)
-set(CMAKE_ASM_COMPILER              ${CMAKE_C_COMPILER})
-set(CMAKE_CXX_COMPILER              ${TOOLCHAIN_PREFIX}g++)
-set(CMAKE_LINKER                    ${TOOLCHAIN_PREFIX}g++)
-set(CMAKE_OBJCOPY                   ${TOOLCHAIN_PREFIX}objcopy)
-set(CMAKE_SIZE                      ${TOOLCHAIN_PREFIX}size)
-
-set(CMAKE_EXECUTABLE_SUFFIX_ASM     ".elf")
-set(CMAKE_EXECUTABLE_SUFFIX_C       ".elf")
-set(CMAKE_EXECUTABLE_SUFFIX_CXX     ".elf")
-
+set(CMAKE_SYSTEM_NAME Generic)
+set(CMAKE_SYSTEM_PROCESSOR arm)
 set(CMAKE_TRY_COMPILE_TARGET_TYPE STATIC_LIBRARY)
-
-# MCU specific flags
-set(TARGET_FLAGS "-mcpu=cortex-m7 -mfpu=fpv5-d16 -mfloat-abi=hard ")
-
-set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} ${TARGET_FLAGS}")
-set(CMAKE_ASM_FLAGS "${CMAKE_C_FLAGS} -x assembler-with-cpp -MMD -MP")
-set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -Wall -fdata-sections -ffunction-sections -fstack-usage")
-
-# The cyclomatic-complexity parameter must be defined for the Cyclomatic complexity feature in STM32CubeIDE to work.
-# However, most GCC toolchains do not support this option, which causes a compilation error; for this reason, the feature is disabled by default.
-# set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -fcyclomatic-complexity")
-
-set(CMAKE_C_FLAGS_DEBUG "-O0 -g3")
-set(CMAKE_C_FLAGS_RELEASE "-Os -g0")
-set(CMAKE_CXX_FLAGS_DEBUG "-O0 -g3")
-set(CMAKE_CXX_FLAGS_RELEASE "-Os -g0")
-
-set(CMAKE_CXX_FLAGS "${CMAKE_C_FLAGS} -fno-rtti -fno-exceptions -fno-threadsafe-statics")
-
-set(CMAKE_EXE_LINKER_FLAGS "${TARGET_FLAGS}")
-set(CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS} -T \"${CMAKE_SOURCE_DIR}/STM32H743xx_FLASH.ld\"")
-set(CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS} --specs=nano.specs")
-set(CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS} -Wl,-Map=${CMAKE_PROJECT_NAME}.map -Wl,--gc-sections")
-set(CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS} -Wl,--print-memory-usage")
-set(TOOLCHAIN_LINK_LIBRARIES "m")
+set(TOOLCHAIN_PREFIX arm-none-eabi- CACHE STRING "Cross compiler prefix or absolute prefix")
+# VS Code 的进程环境不一定包含 STM32Cube 扩展安装的工具链目录。
+# 支持调用方的 PATH，也自动查找扩展下载的带版本号工具包。
+file(GLOB _stm32_gcc_bins "$ENV{LOCALAPPDATA}/stm32cube/bundles/gnu-tools-for-stm32/*/bin")
+list(SORT _stm32_gcc_bins COMPARE NATURAL ORDER DESCENDING)
+find_program(STM32_ARM_GCC NAMES "${TOOLCHAIN_PREFIX}gcc"
+    HINTS ${_stm32_gcc_bins}
+    DOC "Absolute path to the ARM cross compiler" REQUIRED)
+get_filename_component(_arm_bin "${STM32_ARM_GCC}" DIRECTORY)
+get_filename_component(_arm_prefix "${STM32_ARM_GCC}" NAME_WE)
+string(REGEX REPLACE "gcc$" "" _arm_prefix "${_arm_prefix}")
+set(CMAKE_C_COMPILER "${STM32_ARM_GCC}")
+set(CMAKE_ASM_COMPILER "${STM32_ARM_GCC}")
+# 后处理也使用同一套工具链，不能继续依赖编辑器的 PATH 或旧缓存。
+find_program(STM32_ARM_OBJCOPY NAMES "${_arm_prefix}objcopy" HINTS "${_arm_bin}" NO_DEFAULT_PATH REQUIRED)
+find_program(STM32_ARM_SIZE NAMES "${_arm_prefix}size" HINTS "${_arm_bin}" NO_DEFAULT_PATH REQUIRED)
+set(CMAKE_OBJCOPY "${STM32_ARM_OBJCOPY}" CACHE FILEPATH "objcopy" FORCE)
+set(CMAKE_SIZE "${STM32_ARM_SIZE}" CACHE FILEPATH "size" FORCE)
+set(CMAKE_EXECUTABLE_SUFFIX_C ".elf")
+set(CMAKE_EXECUTABLE_SUFFIX_ASM ".elf")
+set(TARGET_FLAGS "-mcpu=cortex-m7 -mthumb -mfpu=fpv5-d16 -mfloat-abi=hard")
+set(CMAKE_C_FLAGS_INIT "${TARGET_FLAGS} -Wall -fdata-sections -ffunction-sections -fstack-usage")
+set(CMAKE_ASM_FLAGS_INIT "${TARGET_FLAGS} -x assembler-with-cpp -MMD -MP")
+set(CMAKE_C_FLAGS_DEBUG_INIT "-O0 -g3")
+set(CMAKE_C_FLAGS_RELEASE_INIT "-Os")
+set(CMAKE_EXE_LINKER_FLAGS_INIT "${TARGET_FLAGS} -T\"${CMAKE_CURRENT_LIST_DIR}/../STM32H743xx_FLASH.ld\" --specs=nano.specs -Wl,-Map=zhukong.map -Wl,--gc-sections -Wl,--print-memory-usage")
+set(TOOLCHAIN_LINK_LIBRARIES m)

@@ -1,8 +1,10 @@
 # yundong_partv2：顺序执行全流程
 
+底座已改为直接填写 **500～2500µs PWM脉宽**，全链路单位、旧设置迁移及示例见[底座PWM说明](docs/BASE_PWM.md)。
+
 视觉校准：原料区仅对图像中心；粗加工、暂存和堆叠直接中心精调，再平行校准，不粗调、不搜索，目标均为(256,160)。识别坐标不加偏移，旧material_offset配置被忽略。每个平行校准步骤按atan(三中心拟合斜率)计算剩余倾角，IMU闭环修正（每次限幅±15°、容差0.05°），最多修正3次，完成或达到3次后直接继续，不追加视觉复核、不因未达标停止。安装比例通过PARALLEL_ANGLE_GAIN调整，默认1.0；实际三次收敛能力需结合相机安装角度验证。平行由STM32使用当前帧计算，不等待连续三帧稳定；中心识别仍由相机判断稳定。任务后先收臂、恢复平行校准前航向，再撤销左右和前后位移；位移保留原车体坐标，不进行旋转换算。`mission_flow.h`在`FLOW_ALIGN`之后写`FLOW_PARALLEL(TASK_RING,批次)`或`FLOW_PARALLEL(TASK_OCCUPIED,批次)`，参数集中在`robot_config.h`的`PARALLEL_*`。需同步更新STM32 Debug固件和`camera/MaixVision/main.py`；相机端测试：`python -B yundong_partv2/tests/parallel_vision_test.py`。
 
-STM32 可调参数统一在 `stm32/yundongv2/App/Inc/robot_config.h`。速度及上限、区域姿态、槽位角度、初始化/收臂角度、夹爪动作时间、视觉校准和搜索、传动比例、转向判定、串口波特率/应答时间、IMU 方向和 PWM 参数均从此处读取。旧 `mission_config.h`、`motion_speed.h` 和 shared 的速度上限头只保留转发包含，不再定义参数。
+STM32 可调参数统一在 `stm32/yundongv2/App/Inc/robot_config.h`。速度及上限、区域姿态、槽位角度、初始化/收臂底座脉宽、夹爪动作时间、视觉校准和搜索、传动比例、转向判定、串口波特率/应答时间、IMU 方向和 PWM 参数均从此处读取。旧 `mission_config.h`、`motion_speed.h` 和 shared 的速度上限头只保留转发包含，不再定义参数。
 
 动作顺序继续在 `mission_flow.h`、`arm_flow.h` 编写。硬件引脚和时钟拓扑由 CubeMX IOC 管理；改 PWM 周期还需同步 IOC 的 ARR，改设备波特率要与外部设备一致。App 和 ESP32 的网络配置不属于此次 STM32 参数集中。
 
@@ -101,13 +103,13 @@ tests/                              当前顺序架构的主机回归测试
 
 当前路线为PC下发的8段导航、8 个站点步骤、24 次物料转移。车载三个槽位角度为 0/120/240 度；物理左中右工位与车载槽位分别计算。原料在中位准备，等待固定抓取窗口中的目标色通过NEAR判断后夹取；两批加工均放完三件后原地直接取回，按二维码放置工位抓取，不再次校准或请求PICK；空暂存区使用与粗加工相同的圆环定位；码垛使用下层三色物块OCCUPIED校准，刷新工位后逐件用PICK查询同色物料所在位置。
 
-机械臂左/中/右姿态和取放动作统一放在 `App/Inc/arm_flow.h`，编写方法见 [机械臂动作编写](docs/ARM_FLOW.md)：r 单位 0.1 mm，z 单位 mm，底座角度单位度。启动前机械臂应处于约定初始姿态；上电姿态视为逻辑零点，不读取编码器建立原点，也没有限位开关回零。
+机械臂左/中/右姿态和取放动作统一放在 `App/Inc/arm_flow.h`，编写方法见 [机械臂动作编写](docs/ARM_FLOW.md)：r 单位 0.1 mm，z 单位 mm，底座PWM脉宽单位µs。启动前机械臂应处于约定初始姿态；上电姿态视为逻辑零点，不读取编码器建立原点，也没有限位开关回零。
 
 ## 动作执行方式
 
 - 底盘：四轮位置命令同步触发，根据距离、转速和加速度参数估计运行时间，等时间结束再执行下一步。
-- 多轴：`Motion_MoveAll(r,z,base,rpm)` 依次发出伸缩、升降和底座舵机命令，三个执行器并行运行，等待三者预计耗时的最大值。
-- 舵机：TIM6 中断持续更新独立轨迹，前台等待不阻止舵机插值。默认夹爪 300 度/秒，底座和转盘 360 度/秒；五次曲线按峰值速度计算时长。
+- 多轴：`Motion_MoveAll(r,z,base_us,rpm)` 依次发出伸缩、升降和底座舵机命令，三个执行器并行运行，等待三者预计耗时的最大值。
+- 舵机：TIM6 中断持续更新独立轨迹，前台等待不阻止舵机插值。默认夹爪 300 度/秒，底座 2000µs/秒、转盘 360 度/秒；五次曲线按峰值速度计算时长。
 - 转向：恢复旧版IMU PD调速，转速=0.8×角度误差−0.18×角速度，并限制在设定RPM内。误差≤1°、角速度≤3°/s时停车，稳定200 ms后继续。
 - 视觉：原料TABLE从已HSV标定六色中选择单块，3帧位置稳定后返回整像素中心，避免亚像素抖动触发固定粗步；按误差方向固定粗调前后100 mm、左右5 mm，再循环识别、按像素距离精调，最多修正3次，每次移动后复核，两轴误差都≤1像素时提前结束；达到3次修正上限仍超差，也按最后位置继续取放。抓取时NEAR只检查目标像素周围半径12像素方框，目标色覆盖至少50%、连续3帧才通过。粗加工、暂存及堆叠仅按像素距离精调，不执行粗调或搜索；未识别到目标时等待有效坐标，OCCUPIED最终识别同时刷新工位锚点；允许按第一批二维码的左/中/右颜色工位和等间距假设，从两色推算缺失点，中心精调和平行校准均支持，推算点显示EST。需要同步更新相机main.py和STM32。所有结果按请求编号、种类和目标接收并回复ACK。
 - 所有等待期间均服务 UART5、相机和 IMU。START 只登记待运行任务，由主循环进入完整流程，等待服务不会递归启动另一轮。
@@ -156,9 +158,9 @@ cmake --build --preset Release
 
 独立夹爪15°测试：执行 `cmake --preset GripperTest`、`cmake --build --preset GripperTest`，烧录 `build/GripperTest/yundongv2.hex`。上电直接在PC8（TIM3_CH3，夹爪G）输出15°并保持，不等待App，不启动底座、转盘或比赛流程。测试入口为 `Tests/gripper_test.c`；测试后烧回 `build/Debug/yundongv2.hex` 恢复正常流程。GripperTest与CameraUartTest使用独立构建目录，不能同时启用。
 
-独立循环抓取测试：执行 `cmake --preset GrabTest`、`cmake --build --preset GrabTest`，烧录 `build/GrabTest/yundongv2.hex`。VS Code选择“STM32 · 循环抓取测试（上电执行）”。上电设置初始舵机姿态、等待1500ms并收臂，然后循环执行原料中间位抓取→放入0°车载槽位→底座回180°→等待1000ms；不等待App、视觉、雷达或IMU，底盘不运动。复用`arm_flow.h`的抓取动作和正常机械臂速度；两项等待时间在`robot_config.h`的`ARM_GRAB_TEST_*`中设置。启动前将伸缩、升降放在约定零位，物料放在R110mm/Z−40mm/B180°对应的实际抓取位置，车载槽位姿态为R15mm/Z−10mm/B60°；循环中及时取走槽位物料并补料。电机命令失败时停止机械臂，不自动重试。各独立测试选项互斥；测试后烧回原任务固件。
+独立循环抓取测试：执行 `cmake --preset GrabTest`、`cmake --build --preset GrabTest`，烧录 `build/GrabTest/yundongv2.hex`。VS Code选择“STM32 · 循环抓取测试（上电执行）”。上电设置初始舵机姿态、等待1500ms并收臂，然后循环执行原料中间位抓取→放入0°车载槽位→底座回1500µs→等待1000ms；不等待App、视觉、雷达或IMU，底盘不运动。复用`arm_flow.h`的抓取动作和正常机械臂速度；两项等待时间在`robot_config.h`的`ARM_GRAB_TEST_*`中设置。启动前将伸缩、升降放在约定零位，物料放在R110mm/Z−40mm/B1500µs对应的实际抓取位置，车载槽位姿态为R15mm/Z−10mm/B833µs；循环中及时取走槽位物料并补料。电机命令失败时停止机械臂，不自动重试。各独立测试选项互斥；测试后烧回原任务固件。
 
-独立循环放置测试：执行 `cmake --preset PlaceTest`、`cmake --build --preset PlaceTest`，烧录 `build/PlaceTest/yundongv2.hex`。VS Code选择“STM32 · 循环放置测试（上电执行）”。上电准备、等待1500ms并收臂，然后循环执行0°车载槽位取料→粗加工中间位放下→回准备位→等待1000ms；不等待App、视觉、雷达或IMU，底盘不运动。复用`ARM_PUT_STEPS(ARM_AREA_PROCESS,ARM_CENTER)`，放置姿态R120mm、Z−126mm、底座170°；等待时间在`robot_config.h`的`ARM_PLACE_TEST_*`中设置。启动前伸缩、升降位于约定零位，每轮向0°槽位补料并清空放置位置。电机命令失败时停止机械臂，不自动重试。与其他独立测试选项互斥。
+独立循环放置测试：执行 `cmake --preset PlaceTest`、`cmake --build --preset PlaceTest`，烧录 `build/PlaceTest/yundongv2.hex`。VS Code选择“STM32 · 循环放置测试（上电执行）”。上电准备、等待1500ms并收臂，然后循环执行0°车载槽位取料→粗加工中间位放下→回准备位→等待1000ms；不等待App、视觉、雷达或IMU，底盘不运动。复用`ARM_PUT_STEPS(ARM_AREA_PROCESS,ARM_CENTER)`，放置姿态R120mm、Z−126mm、底座1444µs；等待时间在`robot_config.h`的`ARM_PLACE_TEST_*`中设置。启动前伸缩、升降位于约定零位，每轮向0°槽位补料并清空放置位置。电机命令失败时停止机械臂，不自动重试。与其他独立测试选项互斥。
 
 输出位于 `build/Debug` 和 `build/Release`：`yundongv2.elf/.hex/.bin`。遇到旧缓存可用 CMake 3.24+ 执行 `cmake --fresh --preset Debug`。TIM1/TIM3 只由 CubeMX 初始化，当前定时器时钟为 240 MHz，PSC=239、ARR=19999，得到 1 MHz 计数和 50 Hz PWM；IOC 已同步。`ServoControl_Init(&htim1,&htim3)` 只绑定 PWM 句柄、检查参数并启动 TIM6 轨迹时钟，不重新初始化 PWM。CubeMX 重新生成后需保留 App 源文件清单、shared 包含路径、TIM6 由舵机模块管理的初始化及中断入口和链接脚本的 DTCM/8 KB 栈配置。
 

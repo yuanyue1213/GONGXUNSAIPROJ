@@ -19,7 +19,7 @@ static unsigned used,waits,stops;
 static bool fail_servo,allow_qr;
 static void record(char c) { trace[used++]=c; trace[used]=0; }
 void StartLink_Publish(const char *s) { snprintf(last_status,sizeof(last_status),"%s",s); }
-bool ServoControl_SetAngle(char c,uint16_t a) { (void)c; (void)a; return true; }
+bool ServoControl_SetTarget(char c,uint16_t a) { (void)c; (void)a; return true; }
 bool Motion_Reference(void) { return true; }
 bool RoutePlan_Prepare(uint32_t id) { (void)id; assert(false); return false; }
 bool RoutePlan_Run(unsigned leg) { (void)leg; assert(false); return false; }
@@ -31,7 +31,7 @@ bool Motion_MoveAt(char d,float mm,uint16_t rpm,uint8_t acceleration)
 { (void)d; (void)mm; (void)rpm; (void)acceleration; assert(false); return false; }
 bool Motion_MoveAll(int32_t r,int32_t z,uint16_t b,uint16_t rpm)
 {
-    assert(r==110&&z==0&&b==180&&rpm==MOTION_ARM_RPM);
+    assert(r==110&&z==0&&b==1500&&rpm==MOTION_ARM_RPM);
     record('A'); return true;
 }
 bool Motion_Servo(char c,uint16_t a,uint16_t dps)
@@ -42,7 +42,7 @@ bool Motion_Servo(char c,uint16_t a,uint16_t dps)
 void Motion_Wait(uint32_t ms) { if(ms==ARM_RELEASE_SETTLE_MS) ++waits; else assert(ms==MISSION_STEP_SETTLE_MS); }
 void Motion_Stop(void) { ++stops; }
 int32_t Motion_Radial(void) { assert(false); return 0; }
-bool ServoControl_GetAngle(char c,uint16_t *v) { (void)c; (void)v; assert(false); return false; }
+bool ServoControl_GetTarget(char c,uint16_t *v) { (void)c; (void)v; assert(false); return false; }
 bool Motion_Turn(char d,float deg,uint16_t rpm) { (void)d; (void)deg; (void)rpm; assert(false); return false; }
 bool Motion_TurnPulses(int32_t p,uint16_t rpm) { (void)p; (void)rpm; assert(false); return false; }
 bool Motion_TurnFine(float degrees,uint16_t rpm) { (void)degrees; (void)rpm; assert(false); return false; }

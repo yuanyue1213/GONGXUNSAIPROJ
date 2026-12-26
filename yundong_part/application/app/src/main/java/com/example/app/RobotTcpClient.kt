@@ -65,6 +65,13 @@ internal class RobotTcpClient(
         }
     }
 
+    fun sendDebug(body: String): Long {
+        require(body.isNotBlank() && body.length < 160 && body.all { it.code in 32..126 })
+        val id = (nextSequence() and 0x7FFFFFFFL).takeIf { it != 0L } ?: 1L
+        sendFrame("DBG,$id,$body\n")
+        return id
+    }
+
     fun sendMove(move: DistanceMove): Long {
         val id = nextSequence()
         sendFrame(move.frame(id))

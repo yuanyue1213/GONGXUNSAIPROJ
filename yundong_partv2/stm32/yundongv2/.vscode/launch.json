@@ -2,7 +2,7 @@
   "version": "0.2.0",
   "configurations": [
     {
-      "name": "STM32 · 底座0°测试（上电执行）",
+      "name": "STM32 · 底座500µs测试（上电执行）",
       "type": "stlinkgdbtarget",
       "request": "launch",
       "cwd": "${workspaceFolder}",

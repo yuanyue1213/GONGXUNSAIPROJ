@@ -12,7 +12,7 @@
 
 static uint32_t tick,services,arm_at,lift_at,base_at;
 static unsigned arm_calls,lift_calls,wheel_calls,stop_calls;
-static uint16_t angles[3]={15,0,248};
+static uint16_t angles[3]={15,0,1878};
 static float yaw;
 static float turn_yaws[5],turn_target,turn_sign,feedback_rate;
 static bool turn_feedback,settled_feedback;
@@ -101,7 +101,7 @@ HAL_StatusTypeDef LiftMotor_MoveAngle(char d,uint32_t angle,uint16_t rpm,uint32_
 char LiftMotor_FirmwareCode(uint8_t id) { assert(id==1||id==2); return firmware_codes[id-1U]; }
 HAL_StatusTypeDef LiftMotor_Stop(void) { return HAL_OK; }
 HAL_StatusTypeDef ArmMotor_StopForeAft(void) { return HAL_OK; }
-bool ServoControl_GetAngle(char c,uint16_t *v) { *v=angles[index_of(c)]; return true; }
+bool ServoControl_GetTarget(char c,uint16_t *v) { *v=angles[index_of(c)]; return true; }
 bool ServoControl_MoveTo(char c,uint16_t v,uint32_t ms)
 { (void)ms; if(c=='B') base_at=tick; angles[index_of(c)]=v; return true; }
 void ServoControl_Cancel(char c) { (void)c; }
@@ -132,24 +132,26 @@ int main(void)
     assert(last_wheel[0]==3&&last_wheel[1]==-3&&last_wheel[2]==-3&&last_wheel[3]==3);
     assert(!Motion_TurnPulses(0,5)&&!Motion_TurnPulses(INT32_MIN,5)&&!Motion_TurnPulses(3,STEPPER_MAX_SPEED_RPM+1U));
     before=tick;
-    assert(Motion_MoveAll(1270,40,200,300)); /* both axes = one motor revolution */
+    assert(Motion_MoveAll(1270,40,1611,300)); /* both axes = one motor revolution */
     uint32_t duration=tick-before;
     assert(arm_calls==1&&lift_calls==1&&lift_at-arm_at<5&&base_at-arm_at<5);
     uint32_t estimate=Motion_EstimateMs(1,300,400);
     assert(duration>=estimate&&duration<estimate+30); /* max, not sum */
     unsigned old_arm=arm_calls,old_lift=lift_calls;
-    assert(Motion_MoveAll(1270,40,200,300)&&arm_calls==old_arm&&lift_calls==old_lift);
+    assert(!Motion_MoveAll(0,0,499,300)&&!Motion_MoveAll(0,0,2501,300));
+    assert(arm_calls==old_arm&&lift_calls==old_lift); /* 非法底座脉宽不能先动R/Z。 */
+    assert(Motion_MoveAll(1270,40,1611,300)&&arm_calls==old_arm&&lift_calls==old_lift);
     /* Emm两轴均一圈：档位150约188.68 RPM/s，估时同步使用下发加速度。 */
     firmware_codes[0]=firmware_codes[1]='E';
     before=tick;
-    assert(Motion_MoveAll(2540,80,200,MOTION_ARM_RPM));
+    assert(Motion_MoveAll(2540,80,1611,MOTION_ARM_RPM));
     duration=tick-before;
     estimate=(uint32_t)ceil(2.0*sqrt(60.0*106.0/20000.0)*1000.0)+MISSION_MOTION_SETTLE_MS;
     assert(duration>=estimate&&duration<estimate+30U);
     /* 混合固件取两轴最大时间；Emm约188.68RPM/s比X的400RPM/s更慢。 */
     firmware_codes[0]='X';
     before=tick;
-    assert(Motion_MoveAll(1270,40,200,MOTION_ARM_RPM));
+    assert(Motion_MoveAll(1270,40,1611,MOTION_ARM_RPM));
     duration=tick-before;
     uint32_t x_estimate=Motion_EstimateMs(1,MOTION_ARM_RPM,ARM_X_ACCEL_RPM_S);
     if(x_estimate>estimate) estimate=x_estimate;
@@ -213,8 +215,8 @@ int main(void)
     fine_feedback=false; turn_limit=MISSION_TURN_RPM;
     set_turn_feedback(120);
     assert(Motion_Turn('L',90,turn_limit)&&fabsf(yaw-119.5f)<.001f);
-    assert(!Motion_Move('F',100,STEPPER_MAX_SPEED_RPM+1U)&&!Motion_MoveAll(0,0,0,STEPPER_MAX_SPEED_RPM+1U));
-    fail_arm=true; assert(!Motion_MoveAll(0,0,248,300));
+    assert(!Motion_Move('F',100,STEPPER_MAX_SPEED_RPM+1U)&&!Motion_MoveAll(0,0,500,STEPPER_MAX_SPEED_RPM+1U));
+    fail_arm=true; assert(!Motion_MoveAll(0,0,1878,300));
     Motion_Stop(); assert(stop_calls>=4);
     tick=UINT32_MAX-10; Motion_Wait(30); assert(tick<100);
     puts("PASS: sequential motion, parallel waits, PD turns, cumulative route targets without stop-error or visual-offset accumulation, decreasing speed, rate braking, RPM cap, IMU recovery and timer wrap");

@@ -172,23 +172,23 @@ bool Motion_RestoreYaw(float yaw,uint16_t rpm)
     if(!isfinite(yaw)||!rpm||rpm>STEPPER_MAX_SPEED_RPM) return false;
     return turn_to(yaw,rpm,PARALLEL_TURN_TOLERANCE_DEG,true);
 }
-static bool servo_start(char channel,uint16_t target,uint16_t dps,uint32_t *duration)
+static bool servo_start(char channel,uint16_t target,uint16_t speed,uint32_t *duration)
 {
     uint16_t current;
-    if(!dps||!ServoControl_GetAngle(channel,&current)) return false;
-    *duration=ServoMotion_Duration((uint32_t)abs((int)target-current),dps);
+    if(!speed||!ServoControl_GetTarget(channel,&current)) return false;
+    *duration=ServoMotion_Duration((uint32_t)abs((int)target-current),speed);
     return ServoControl_MoveTo(channel,target,*duration);
 }
-bool Motion_Servo(char channel,uint16_t target,uint16_t dps)
+bool Motion_Servo(char channel,uint16_t target,uint16_t speed)
 {
     uint32_t duration;
-    if(!servo_start(channel,target,dps,&duration)) return false;
+    if(!servo_start(channel,target,speed,&duration)) return false;
     Motion_Wait(duration+SERVO_UPDATE_MS);
     return true;
 }
-bool Motion_MoveAll(int32_t r,int32_t z,uint16_t base,uint16_t rpm)
+bool Motion_MoveAll(int32_t r,int32_t z,uint16_t base_us,uint16_t rpm)
 {
-    if(!rpm||rpm>STEPPER_MAX_SPEED_RPM||base>360U) return false;
+    if(!rpm||rpm>STEPPER_MAX_SPEED_RPM||base_us<SERVO_BASE_MIN_US||base_us>SERVO_BASE_MAX_US) return false;
     int32_t dr=r-radial,dz=z-height;
     uint32_t r_angle=(uint32_t)llround(fabs((double)dr)*360.0/ARM_RADIAL_MM_PER_REV);
     uint32_t z_angle=(uint32_t)llround(fabs((double)dz)*3600.0/ARM_LIFT_MM_PER_REV);
@@ -196,7 +196,7 @@ bool Motion_MoveAll(int32_t r,int32_t z,uint16_t base,uint16_t rpm)
     /* 两个步进位置指令依次发送，电机独立执行；舵机由 TIM6 在后台推进。 */
     if(r_angle&&ArmMotor_MoveAngle(dr>0?'E':'C',r_angle,rpm,ARM_PULSES_PER_REV)!=HAL_OK) return false;
     if(z_angle&&LiftMotor_MoveAngle(dz>0?'U':'D',z_angle,rpm,ARM_PULSES_PER_REV)!=HAL_OK) return false;
-    if(!servo_start('B',base,MOTION_BASE_TRANSFER_DPS,&base_ms)) return false;
+    if(!servo_start('B',base_us,MOTION_BASE_TRANSFER_US_PER_S,&base_ms)) return false;
     uint32_t r_ms=LiftMotor_FirmwareCode(2U)=='X'?
         Motion_EstimateMs(r_angle/3600.0,rpm,ARM_X_ACCEL_RPM_S):
         emm_duration(r_angle/3600.0,rpm,MISSION_ARM_EMM_ACCEL);

@@ -1,5 +1,7 @@
 # 小车定距移动协议（v2）
 
+> 2026-11-12：v1现为单次调试版，活动协议改为 `DBG`。本文以下为历史记录；当前部署与使用见[调试版说明](../README.md)。
+
 2026-10-18回包修复：手动`QUERY,id`现可通过ESP32转发；App横移与脉冲转向切换到`EXEC,id,MOVE,...`并显示ACTION；新增`PING,id`→`LINK,id,ESP_OK`和`PONG,id,STM32`分段检测。连接页显示STATUS与最近24条TX/RX记录。三端须同步更新。旧手动机械臂等未使用EXEC的指令仍无完成回包，下文历史“无回包”不能泛指新EXEC、QUERY和IMU接口。详见[回包排查](../shared/RETURN_LINK_CHECK.md)。
 
 2026-10-21当前全流程：AUTO_PATH,配置号,BODY_V1选择25步车身坐标路线；旧AUTO_ROUTE

@@ -20,9 +20,9 @@ bool Motion_Turn(char direction, float degrees, uint16_t rpm);
 bool Motion_TurnFine(float degrees,uint16_t rpm); /* 相对当前IMU航向，顺时针为正。 */
 bool Motion_RestoreYaw(float yaw,uint16_t rpm); /* 回到记录的展开航向，不修改路线累计目标。 */
 bool Motion_TurnPulses(int32_t pulses,uint16_t rpm); /* 左转为正，车轮相对脉冲。 */
-bool Motion_Servo(char channel, uint16_t target, uint16_t dps);
-/* r 使用 0.1 mm，z 使用 mm，base 使用度；三轴同时启动，等待预计最长时间。 */
-bool Motion_MoveAll(int32_t r, int32_t z, uint16_t base, uint16_t rpm);
+bool Motion_Servo(char channel, uint16_t target, uint16_t speed /* B:us/s, G/T:deg/s */);
+/* r 使用 0.1 mm，z 使用 mm，base_us 使用500..2500us；三轴同时启动，等待预计最长时间。 */
+bool Motion_MoveAll(int32_t r, int32_t z, uint16_t base_us, uint16_t rpm);
 /* 当前伸缩逻辑位置，单位 0.1 mm，用于收臂时先保持伸缩抬升。 */
 int32_t Motion_Radial(void);
 void Motion_Stop(void);

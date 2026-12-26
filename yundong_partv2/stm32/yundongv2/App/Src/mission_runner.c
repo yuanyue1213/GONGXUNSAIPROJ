@@ -139,7 +139,7 @@ static bool align_station(TaskVisionKind kind,unsigned batch)
     record_alignment=true;
     report("WORK","ALIGN");
     target=alignment_target(kind,batch);
-    if(!Motion_Servo('B',ARM_ALIGN_BASE,MOTION_BASE_ALIGN_DPS)) return false;
+    if(!Motion_Servo('B',ARM_ALIGN_BASE_US,MOTION_BASE_ALIGN_US_PER_S)) return false;
     /* 只有原料区先粗调；粗加工、暂存和堆叠直接精调，再由流程执行平行校准。 */
     if(kind==TASK_TABLE&&!align_coarse(kind,target,MISSION_ALIGN_COARSE_RPM)) return false;
     return align_fine(kind,target);
@@ -162,7 +162,7 @@ static bool unalign(void)
 /* 先中心精调，再校平行；保留原朝向，UNALIGN先恢复朝向再撤销平移。 */
 static bool parallel_align(TaskVisionKind kind,unsigned batch)
 {
-    if(!aligned||!Motion_Servo('B',ARM_ALIGN_BASE,MOTION_BASE_ALIGN_DPS)) return false;
+    if(!aligned||!Motion_Servo('B',ARM_ALIGN_BASE_US,MOTION_BASE_ALIGN_US_PER_S)) return false;
     if(kind!=TASK_RING&&(kind!=TASK_OCCUPIED||batch>=2U)) return false;
     unsigned target=alignment_target(kind,batch);
     float start_yaw=Motion_Yaw();

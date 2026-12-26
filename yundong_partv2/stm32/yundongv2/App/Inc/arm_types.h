@@ -8,7 +8,7 @@
 
 typedef enum { ARM_AREA_NONE, ARM_AREA_RAW, ARM_AREA_PROCESS, ARM_AREA_STORE, ARM_AREA_STACK } ArmArea;
 typedef enum { ARM_LEFT, ARM_CENTER, ARM_RIGHT } ArmPosition;
-typedef struct { int32_t pick_r,put_r,z; uint16_t base; } StationPose;
+typedef struct { int32_t pick_r,put_r,z; uint16_t base_us; /* 500..2500us */ } StationPose;
 typedef enum {
     ARM_OP_MOVE, ARM_OP_SERVO, ARM_OP_WAIT, ARM_OP_SET,
     ARM_OP_AREA, ARM_OP_PICK_POSITION, ARM_OP_PUT_POSITION,
@@ -17,14 +17,14 @@ typedef enum {
 typedef struct ArmStep {
     ArmOp op;
     int32_t r,z;
-    uint16_t base,speed;
+    uint16_t base_us,speed; /* base_us为PWM脉宽；B速度us/s，G/T速度deg/s。 */
     char channel;
     uint32_t value;
 } ArmStep;
 
-#define ARM_MOVE_AT(r_,z_,b_,rpm_) { .op=ARM_OP_MOVE, .r=(r_), .z=(z_), .base=(b_), .speed=(rpm_) }
+#define ARM_MOVE_AT(r_,z_,b_,rpm_) { .op=ARM_OP_MOVE, .r=(r_), .z=(z_), .base_us=(b_), .speed=(rpm_) }
 #define ARM_MOVE(r,z,b) ARM_MOVE_AT(r,z,b,MOTION_ARM_RPM)
-#define ARM_SERVO_AT(c,a,dps) { .op=ARM_OP_SERVO, .channel=(c), .value=(a), .speed=(dps) }
+#define ARM_SERVO_AT(c,target_,speed_) { .op=ARM_OP_SERVO, .channel=(c), .value=(target_), .speed=(speed_) }
 #define ARM_WAIT(ms) { .op=ARM_OP_WAIT, .value=(ms) }
 #define ARM_SET(c,a) { .op=ARM_OP_SET, .channel=(c), .value=(a) }
 #define ARM_COUNT(a) (sizeof(a)/sizeof((a)[0]))
@@ -39,7 +39,7 @@ typedef struct ArmStep {
 /* 宏用于静态数组，默认速度必须是编译期常量。 */
 #define ARM_SERVO(c,a) ARM_SERVO_AT(c,a, \
     (c)=='G' ? MOTION_GRIPPER_DPS : \
-    (c)=='T' ? MOTION_TURNTABLE_DPS : MOTION_BASE_TRANSFER_DPS)
+    (c)=='T' ? MOTION_TURNTABLE_DPS : MOTION_BASE_TRANSFER_US_PER_S)
 
 bool ArmFlow_Run(const ArmStep *steps,size_t count);
 bool ArmFlow_Stow(void);

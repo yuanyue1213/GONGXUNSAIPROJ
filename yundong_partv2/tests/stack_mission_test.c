@@ -14,7 +14,7 @@ static unsigned puts_count,picks,stops,starts,grips;
 static unsigned parallel_frames,chassis_moves,center_reads;
 static float offset;
 static int32_t radial;
-static uint16_t base;
+static uint16_t base_us;
 static bool fail_pick,checked_busy;
 static char status[160];
 static void feed(const char *s)
@@ -82,10 +82,10 @@ void Motion_Stop(void) { ++stops; }
 bool Motion_RestoreYaw(float yaw,uint16_t rpm)
 { (void)yaw; (void)rpm; assert(false); return false; } /* 水平画面没有转动，不恢复。 */
 int32_t Motion_Radial(void) { return radial; }
-bool ServoControl_GetAngle(char c,uint16_t *a) { assert(c=='B'); *a=base; return true; }
-bool ServoControl_SetAngle(char c,uint16_t a) { if(c=='B') base=a; return true; }
+bool ServoControl_GetTarget(char c,uint16_t *a) { assert(c=='B'); *a=base_us; return true; }
+bool ServoControl_SetTarget(char c,uint16_t a) { if(c=='B') base_us=a; return true; }
 bool Motion_Servo(char c,uint16_t a,uint16_t dps)
-{ assert(dps>0); if(c=='B') base=a; if(c=='G'&&a==ARM_GRIP_CLOSED) ++grips; return true; }
+{ assert(dps>0); if(c=='B') base_us=a; if(c=='G'&&a==ARM_GRIP_CLOSED) ++grips; return true; }
 bool Motion_MoveAll(int32_t r,int32_t z,uint16_t b,uint16_t rpm)
 {
     assert(rpm==MOTION_ARM_RPM||rpm==MOTION_STOW_RPM);
@@ -94,9 +94,9 @@ bool Motion_MoveAll(int32_t r,int32_t z,uint16_t b,uint16_t rpm)
         static const StationPose poses[]=ARM_STACK_POSES;
         static const unsigned positions[]={0,2,1};
         const StationPose *p=&poses[positions[puts_count%3U]];
-        assert(r==p->put_r&&z==p->z+ARM_STACK_HEIGHT&&b==p->base); ++puts_count;
+        assert(r==p->put_r&&z==p->z+ARM_STACK_HEIGHT&&b==p->base_us); ++puts_count;
     }
-    radial=r; base=b; return true;
+    radial=r; base_us=b; return true;
 }
 void Motion_Wait(uint32_t ms)
 {

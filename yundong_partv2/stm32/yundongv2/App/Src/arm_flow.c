@@ -38,11 +38,11 @@ bool ArmFlow_Run(const ArmStep *steps,size_t count)
             if(s->op==ARM_OP_READY_POSITION) r=ARM_READY_R;
             int32_t z=down?p->z:0;
             if(s->op==ARM_OP_PUT_POSITION&&area==ARM_AREA_STACK) z+=ARM_STACK_HEIGHT;
-            if(!Motion_MoveAll(r,z,p->base,s->speed)) return false;
+            if(!Motion_MoveAll(r,z,p->base_us,s->speed)) return false;
             break;
         }
         case ARM_OP_MOVE:
-            if(!Motion_MoveAll(s->r,s->z,s->base,s->speed)) return false;
+            if(!Motion_MoveAll(s->r,s->z,s->base_us,s->speed)) return false;
             break;
         case ARM_OP_SERVO:
             if(s->value>UINT16_MAX) return false;
@@ -53,7 +53,7 @@ bool ArmFlow_Run(const ArmStep *steps,size_t count)
             break;
         case ARM_OP_SET:
             if(s->value>UINT16_MAX) return false;
-            if(!ServoControl_SetAngle(s->channel,(uint16_t)s->value)) return false;
+            if(!ServoControl_SetTarget(s->channel,(uint16_t)s->value)) return false;
             break;
         default:
             return false;
@@ -64,8 +64,8 @@ bool ArmFlow_Run(const ArmStep *steps,size_t count)
 
 bool ArmFlow_Stow(void)
 {
-    uint16_t base;
-    if(!ServoControl_GetAngle('B',&base)) return false;
-    const ArmStep steps[]={ARM_STOW_STEPS(Motion_Radial(),base)};
+    uint16_t base_us;
+    if(!ServoControl_GetTarget('B',&base_us)) return false;
+    const ArmStep steps[]={ARM_STOW_STEPS(Motion_Radial(),base_us)};
     return ArmFlow_Run(steps,ARM_COUNT(steps));
 }

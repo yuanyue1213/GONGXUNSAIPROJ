@@ -1,0 +1,23 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "STM32 · v1单次调试（App控制）",
+      "type": "stlinkgdbtarget",
+      "request": "launch",
+      "cwd": "${workspaceFolder}",
+      "deviceName": "STM32H743ZIT6",
+      "deviceCore": "Cortex-M7",
+      "preLaunchTask": "STM32: Build Debug",
+      "preBuild": "",
+      "runEntry": "main",
+      "serverInterface": "SWD",
+      "imagesAndSymbols": [
+        {
+          "imageFileName": "${workspaceFolder}/build/Debug/zhukong.elf",
+          "symbolFileName": "${workspaceFolder}/build/Debug/zhukong.elf"
+        }
+      ]
+    }
+  ]
+}
